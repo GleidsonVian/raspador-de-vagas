@@ -169,6 +169,7 @@ tr.check td{background:var(--bg)}
     <button data-aba="exec">Execuções</button>
     <button data-aba="cfg">Configurações</button>
     <button data-aba="stats">📊 Estatísticas</button>
+    <button data-aba="logs">Logs</button>
   </nav>
 
   <section id="aba-vagas">
@@ -200,6 +201,12 @@ tr.check td{background:var(--bg)}
   </section>
 
   <section id="aba-exec" hidden><div id="execs"></div></section>
+
+  <section id="aba-logs" hidden>
+    <p class="mut" style="margin:0 0 8px">Registro das buscas (arquivo <code>logs/raspador.log</code>, UTF-8, rotação automática). Mostra as últimas 400 linhas.</p>
+    <button id="btLogs" class="mini">Atualizar</button>
+    <pre class="log" id="logArq" style="max-height:620px;margin-top:10px"></pre>
+  </section>
 
   <section id="aba-cfg" hidden>
     <div class="cfg">
@@ -304,7 +311,8 @@ $("#tema").onclick=()=>{const atual=document.documentElement.dataset.tema||(matc
 /* abas */
 document.querySelectorAll("nav.abas button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav.abas button").forEach(x=>x.classList.toggle("ativa",x===b));
-  ["vagas","exec","cfg","stats"].forEach(a=>$("#aba-"+a).hidden=a!==b.dataset.aba);
+  ["vagas","exec","cfg","stats","logs"].forEach(a=>$("#aba-"+a).hidden=a!==b.dataset.aba);
+  if(b.dataset.aba==="logs")carregaLogs();
   if(b.dataset.aba==="exec")carregaExecs(); if(b.dataset.aba==="cfg")carregaCfg(); if(b.dataset.aba==="stats")carregaStats();
 });
 
@@ -589,6 +597,7 @@ function montaDescricaoColorida(desc, motivo){
 function montaMotivo(m,pct){
   const box=el("div","motivo");box.append(el("h4",null,`Por que ${pct}?`));
   const l1=el("div","lin");l1.append(`Habilidades suas que a vaga pede: ${m.cobertura}% · título: ${m.titulo} `);box.append(l1);
+  if(m.tecnico!=null&&m.tecnico!==parseInt(pct)){const lt=el("div","lin");lt.append(`Aderência técnica (sem o ajuste de nível): ${m.tecnico}%`);box.append(lt)}
   if(m.skills.length){const l=el("div","lin");l.append("Casaram: ");m.skills.forEach(s=>l.append(el("span","mchip skill"+(s.dif?" dif":""),s.t+(s.dif?" (diferencial)":""))));box.append(l)}
   if(m.lacunas.length){const l=el("div","lin");l.append("Você não tem: ");m.lacunas.forEach(s=>l.append(el("span","mchip lac"+(s.dif?" dif":""),`−${s.pen} ${s.t}`+(s.dif?" (diferencial)":""))));box.append(l)}
   const aj=[];Object.entries(m.nivel||{}).forEach(([k,v])=>aj.push(`nível ${k} ${v>0?"+":"−"}${Math.abs(v)}`));
@@ -596,6 +605,14 @@ function montaMotivo(m,pct){
   if(aj.length){const l=el("div","lin");l.append("Ajustes: ");aj.forEach(a=>l.append(el("span","mchip aj",a)));box.append(l)}
   if(m.secoes&&m.secoes.dif||m.secoes&&m.secoes.ign){const l=el("div","lin","Diferenciais pesam menos e benefícios/sobre a empresa não contam.");box.append(l)}
   return box}
+
+/* logs (textContent: o log tem textos de sites de terceiros) */
+async function carregaLogs(){
+  let r;try{r=await api("/api/logs?linhas=400")}catch(e){toast(e.message);return}
+  const pre=$("#logArq");
+  pre.textContent=r.linhas.length?r.linhas.join("\n"):"Ainda não há registros: o arquivo é criado na próxima busca.";
+  pre.scrollTop=pre.scrollHeight}
+$("#btLogs").onclick=carregaLogs;
 
 /* saude das fontes */
 const ago=iso=>{if(!iso)return"";const min=Math.max(0,Math.round((Date.now()-new Date(iso))/60000));
@@ -618,7 +635,17 @@ async function carregaSaude(){
       }
       $("#avisos").append(dv);
     }
-  })}
+  });
+  carregaAtraso()}
+
+/* busca diaria que nao rodou */
+async function carregaAtraso(){
+  let a;try{a=await api("/api/atraso")}catch{return}
+  if(!a.atrasado)return;
+  const dv=el("div","aviso-fonte alerta",`Nenhuma busca iniciada há ${a.horas} h (última: ${fmtData(a.ultima)}). O agendamento das 09:00 pode não ter rodado (PC desligado ou tarefa parada).`);
+  const bt=el("button","mini","Rodar agora");bt.style.marginLeft="10px";
+  bt.onclick=async()=>{try{await api("/api/rodar","POST",{fontes:null});toast("Execução iniciada");carregaSaude()}catch(e){toast(e.message)}};
+  dv.append(" ",bt);$("#avisos").append(dv)}
 
 /* estatisticas e tendencias */
 async function carregaStats(){

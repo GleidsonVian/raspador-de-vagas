@@ -12,7 +12,7 @@ O painel (painel.bat) usa o mesmo codigo.
 import argparse
 import sys
 
-from raspador import runner
+from raspador import logs, runner
 from raspador.trava import JaRodando
 
 
@@ -24,6 +24,7 @@ def main():
     ap.add_argument("--manter-aberto", action="store_true")
     ap.add_argument("--reavaliar", action="store_true", help="recalcula o match das vagas salvas (sem buscar nada)")
     a = ap.parse_args()
+    logs.ativar()
     if a.reavaliar:
         print(f"{runner.reavaliar()} vagas reavaliadas.")
         return

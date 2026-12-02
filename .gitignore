@@ -16,6 +16,7 @@ perfil_local.json
 backups/
 
 # log e relatorios gerados
+logs/
 log.txt
 novas_*.html
 raspador.lock

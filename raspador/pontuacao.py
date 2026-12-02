@@ -16,6 +16,7 @@ _M = {
     "req": r"requisitos?(?: obrigatorios?)?|obrigatorios?|qualificacoes|o que esperamos|o que voce precisa|"
            r"responsabilidades|atividades|principais atividades|must have|requirements|responsibilities|what you",
 }
+SINONIMOS = [("api rest", "apis rest", "rest"), ("postgres", "postgresql"), ("webhook", "webhooks"), ("scraping", "web scraping")]
 _ALT = "|".join(f"(?P<{k}>{v})" for k, v in _M.items())
 # cabecalho no inicio da linha ("Diferenciais:" ou so "Diferenciais" numa linha curta)
 _HEAD_LINHA = re.compile(rf"(?:^|\n)[ \t\-•*]*(?:{_ALT})[^\n:]{{0,40}}?(?::|(?=\n)|$)")
@@ -83,10 +84,21 @@ def explicar(cfg: dict, titulo: str, desc: str) -> dict:
     def peso(k: str) -> float:
         return max((pesos[m] for m, texto in seg.items() if texto and tem(k, texto)), default=0.0)
 
+    # sinonimos (ex.: "rest" e "apis rest" no mesmo trecho) contam UMA vez so: vale o de maior peso
+    grupo = {}
+    for g in cfg.get("sinonimos", SINONIMOS):
+        for k in g:
+            grupo[k] = tuple(g)
+    melhor = {}
+    for k, w in cfg["meu_perfil"].items():
+        if k in grupo and peso(k) > 0:
+            g = grupo[k]
+            if g not in melhor or w > cfg["meu_perfil"][melhor[g]]:
+                melhor[g] = k
     skills, a = [], 0.0
     for k, w in cfg["meu_perfil"].items():
         p = peso(k)
-        if p > 0:
+        if p > 0 and (k not in grupo or melhor.get(grupo[k]) == k):
             skills.append({"t": k, "dif": p < 1})
             a += w * p
     outras, b = [], 0.0
@@ -114,17 +126,22 @@ def explicar(cfg: dict, titulo: str, desc: str) -> dict:
         tit, tit_txt = 0.1, "fraco"
 
     nivel = {k: v for k, v in cfg["nivel"].items() if tem(k, t)}
-    ajuste = float(sum(nivel.values()))
+    ajuste_nivel = float(sum(nivel.values()))
+    ajuste = ajuste_nivel
 
     pen, fraca = cfg["penalidade_fracas"], None
+    # fator_fracas: desconto proprio de uma ferramenta (ex.: {"power automate": 0.25} = so 1/4 da penalidade padrao)
+    fator = {norm(k): float(v) for k, v in cfg.get("fator_fracas", {}).items()}
+    f = lambda k: fator.get(norm(k), 1.0)
     em_titulo = [k for k in cfg["ferramentas_fracas"] if tem(k, t)]
     if em_titulo:
-        ajuste -= pen["titulo"]
-        fraca = {"t": em_titulo, "onde": "titulo", "pen": pen["titulo"]}
+        p = round(pen["titulo"] * max(f(k) for k in em_titulo), 1)
+        ajuste -= p
+        fraca = {"t": em_titulo, "onde": "titulo", "pen": p}
     else:
         achadas = {k: peso(k) for k in cfg["ferramentas_fracas"] if peso(k) > 0}
         if achadas:
-            p = round(pen["descricao"] * max(achadas.values()), 1)
+            p = round(pen["descricao"] * max(v * f(k) for k, v in achadas.items()), 1)
             ajuste -= p
             fraca = {"t": list(achadas), "onde": "descricao", "pen": p}
 
@@ -138,8 +155,11 @@ def explicar(cfg: dict, titulo: str, desc: str) -> dict:
     total = min(total, cfg.get("lacunas_max_penalidade", 30))
     ajuste -= total
 
-    match = max(0, min(100, round(100 * (0.55 * cobertura + 0.45 * tit) + ajuste)))
-    return {"match": match, "cobertura": round(cobertura * 100), "titulo": tit_txt, "skills": skills,
+    bruto = 100 * (0.55 * cobertura + 0.45 * tit)
+    match = max(0, min(100, round(bruto + ajuste)))
+    # nota tecnica = o mesmo calculo SEM o ajuste de nivel (senioridade e outra pergunta: "o nivel combina comigo?")
+    tecnico = max(0, min(100, round(bruto + ajuste - ajuste_nivel)))
+    return {"match": match, "tecnico": tecnico, "cobertura": round(cobertura * 100), "titulo": tit_txt, "skills": skills,
             "lacunas": lacunas, "nivel": nivel, "fraca": fraca, "outras": outras,
             "secoes": {k: bool(v.strip()) for k, v in seg.items()}}
 

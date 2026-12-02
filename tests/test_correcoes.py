@@ -2,6 +2,7 @@
 
 Rodar:  python -m unittest discover -s tests -v
 """
+import copy
 import re
 import sqlite3
 import sys
@@ -15,7 +16,7 @@ from unittest import mock
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-from raspador import analytics, backup, banco, config, dedup, runner, trava, verificador  # noqa: E402
+from raspador import analytics, backup, banco, config, dedup, pontuacao, runner, trava, verificador  # noqa: E402
 from raspador.fontes import Bloqueio  # noqa: E402
 from raspador.fontes.linkedin import LinkedIn  # noqa: E402
 from raspador.fontes.programathor import Programathor  # noqa: E402
@@ -260,13 +261,24 @@ class TestProgramathor(unittest.TestCase):
         f = self._fonte(Resp(404))
         self.assertEqual(f.buscar("rpa"), [])
 
-    def test_429_sem_retry(self):
+    def test_429_sem_espera_configurada_para_na_hora(self):
         f = self._fonte(Resp(429))
+        f.espera_429 = 0
         with mock.patch("time.sleep") as dorme:
             with self.assertRaises(Bloqueio):
                 f.buscar("python")
         self.assertEqual(len(f.s.urls), 1)
         self.assertEqual(dorme.call_count, 0)
+
+    def test_429_espera_e_tenta_so_uma_vez(self):
+        f = self._fonte(Resp(429))
+        f.parar = None
+        with mock.patch("time.sleep") as dorme:
+            with self.assertRaises(Bloqueio):
+                f.buscar("python")
+        self.assertEqual(len(f.s.urls), 2)             # 1 tentativa + 1 retentativa, nunca mais
+        self.assertEqual(dorme.call_count, 1)          # espera do 429
+        self.assertEqual(dorme.call_args[0][0], 600)
 
 
 # --------------------------------------------------------------------------- pausa
@@ -443,3 +455,53 @@ class TestTela(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTetoDeTermos(unittest.TestCase):
+    def test_max_termos_limita_so_a_fonte_configurada(self):
+        from raspador import runner
+        cfg = {"termos_busca": ["a", "b", "c"], "fontes": {"linkedin": {"termos": list("abcdefgh"), "max_termos": 5},
+                                                           "gupy": {"termos": list("abcdefgh")}}}
+        self.assertEqual(runner.termos_da_fonte(cfg, "linkedin"), list("abcde"))
+        self.assertEqual(len(runner.termos_da_fonte(cfg, "gupy")), 8)      # sem teto: inalterado
+
+
+class TestFatorFracas(unittest.TestCase):
+    def _cfg(self, fator):
+        cfg = copy.deepcopy(config.carregar())
+        cfg["fator_fracas"] = fator
+        return cfg
+
+    def test_power_automate_pode_ter_penalidade_menor_que_uipath(self):
+        desc = "Requisitos:\nPython e {}."
+        base = self._cfg({})
+        leve = self._cfg({"power automate": 0.25})
+        pa_base = pontuacao.explicar(base, "Desenvolvedor RPA", desc.format("Power Automate"))
+        pa_leve = pontuacao.explicar(leve, "Desenvolvedor RPA", desc.format("Power Automate"))
+        ui_leve = pontuacao.explicar(leve, "Desenvolvedor RPA", desc.format("UiPath"))
+        self.assertLess(pa_leve["fraca"]["pen"], pa_base["fraca"]["pen"])
+        self.assertGreater(pa_leve["match"], pa_base["match"])
+        self.assertEqual(ui_leve["fraca"]["pen"], base["penalidade_fracas"]["descricao"])   # UiPath continua igual
+
+
+class TestSinonimosETecnico(unittest.TestCase):
+    def test_rest_e_apis_rest_contam_uma_vez_e_nota_tecnica_ignora_nivel(self):
+        cfg = config.carregar()
+        r = pontuacao.explicar(cfg, "Desenvolvedor RPA Júnior", "Requisitos:\nPython e APIs REST.")
+        nomes = [s["t"] for s in r["skills"]]
+        self.assertFalse("apis rest" in nomes and "rest" in nomes)
+        self.assertEqual(r["tecnico"] - r["match"], 8)       # junior -8 so afeta a nota geral
+
+
+class TestRodizioDeTermos(unittest.TestCase):
+    def test_rodizio_devolve_n_termos_e_anda_a_cada_dia(self):
+        from datetime import date
+        cfg = {"termos_busca": [], "fontes": {"linkedin": {"termos": ["a", "b", "c", "d"], "termos_por_execucao": 1}}}
+        vistos = set()
+        for dia in range(4):
+            with mock.patch.object(runner, "date") as d:
+                d.today.return_value = date(2026, 12, 1 + dia)
+                r = runner.termos_da_fonte(cfg, "linkedin")
+            self.assertEqual(len(r), 1)
+            vistos.add(r[0])
+        self.assertEqual(vistos, {"a", "b", "c", "d"})     # em 4 dias passa por todos

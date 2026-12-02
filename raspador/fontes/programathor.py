@@ -53,6 +53,8 @@ class Programathor:
         self.pausa_busca = fc.get("pausa_busca_seg", [5.0, 10.0])
         self.pausa_desc = fc.get("pausa_descricao_seg", [4.0, 8.0])
         self.max_desc = fc.get("max_descricoes_por_execucao", 5)
+        self.espera_429 = fc.get("espera_429_seg", 600)
+        self.reintentou = False
         self.baixadas = 0
         self.avisos: list[str] = []
 
@@ -68,6 +70,17 @@ class Programathor:
         from . import Bloqueio
 
         r = self.s.get(url, params=params, headers={"Referer": referer}, timeout=25)
+        if r.status_code == 429 and self.espera_429 > 0 and not self.reintentou:
+            # 429 aqui costuma ser passageiro: espera (respeitando o Retry-After) e tenta UMA vez por execucao
+            self.reintentou = True
+            ra = r.headers.get("Retry-After", "")
+            espera = min(900, max(self.espera_429, int(ra) if ra.isdigit() else 0))
+            self.log(f"  [Programathor] HTTP 429: aguardando {espera // 60} min antes de tentar de novo (uma vez)")
+            if self.parar is not None and self.parar.wait(espera):
+                raise Bloqueio("Programathor: execucao interrompida durante a espera do 429")
+            if self.parar is None:
+                time.sleep(espera)
+            r = self.s.get(url, params=params, headers={"Referer": referer}, timeout=25)
         if r.status_code == 429:
             ra = r.headers.get("Retry-After", "")
             raise Bloqueio("Programathor limitou o acesso (HTTP 429)", int(ra) if ra.isdigit() else None)

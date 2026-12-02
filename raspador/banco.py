@@ -80,6 +80,15 @@ def retomar(con, fonte: str) -> None:
     con.commit()
 
 
+def encerrar_orfas(con) -> int:
+    """Execucoes que ficaram 'em andamento' porque o programa foi morto (PC desligado, janela fechada, tarefa encerrada).
+    So chamar quando NENHUMA execucao esta rodando (com a trava em maos ou o painel recem-aberto)."""
+    cur = con.execute("UPDATE execucoes SET fim=inicio, erro=? WHERE fim IS NULL",
+                      ("interrompida: o programa foi encerrado antes de terminar a busca",))
+    con.commit()
+    return cur.rowcount
+
+
 def encerrar_pausa(con, fonte: str) -> None:
     """Encerra a pausa agora, MAS mantem o contador de falhas: se o site bloquear de novo, o backoff continua subindo."""
     con.execute("UPDATE pausas SET ate=? WHERE fonte=?", ("2000-01-01T00:00:00", fonte))

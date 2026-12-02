@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 
 import uvicorn
@@ -11,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import analytics, backup, banco, checklist, config, dedup, runner, simulador, sugestoes, trava, verificador
+from . import analytics, backup, banco, checklist, config, dedup, logs, runner, simulador, sugestoes, trava, verificador
 from .fontes import FONTES
 
 PORTA = int(os.environ.get("RASPADOR_PORTA", 8765))
@@ -332,6 +333,27 @@ def saude():
     return out
 
 
+@app.get("/api/atraso")
+def atraso():
+    """A busca diaria deixou de rodar? (PC desligado, agendamento morto...). Considera a ultima execucao iniciada."""
+    limite = float(config.carregar().get("aviso_atraso_horas", 30))
+    con = banco.conectar()
+    try:
+        ult = con.execute("SELECT MAX(inicio) m FROM execucoes").fetchone()["m"]
+    finally:
+        con.close()
+    if not ult:
+        return {"atrasado": False, "horas": 0, "ultima": None, "limite": limite}
+    horas = (datetime.now() - datetime.fromisoformat(ult)).total_seconds() / 3600
+    rodando = runner.ESTADO["rodando"] or trava.ocupado()
+    return {"atrasado": horas > limite and not rodando, "horas": round(horas), "ultima": ult, "limite": limite}
+
+
+@app.get("/api/logs")
+def ler_logs(linhas: int = 300):
+    return {"arquivo": "logs/raspador.log", "linhas": logs.ler(linhas)}
+
+
 @app.get("/api/backups")
 def listar_backups():
     return {"pasta": "backups/", "manter": config.carregar().get("backup", {}).get("manter", backup.MANTER_PADRAO),
@@ -470,8 +492,14 @@ def salvar_config(corpo: ConfigIn):
 
 
 def main(abrir: bool = True):
+    logs.ativar()
     backup.garantir_backup_diario()  # copia do dia ANTES da migracao
-    banco.conectar().close()  # garante a migracao antes de servir
+    con = banco.conectar()  # garante a migracao antes de servir
+    try:
+        if not trava.ocupado():   # nenhuma busca viva: o que estiver 'em andamento' e resto de uma execucao morta
+            banco.encerrar_orfas(con)
+    finally:
+        con.close()
     if abrir:
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{PORTA}")).start()
     uvicorn.run(app, host="127.0.0.1", port=PORTA, log_level="warning")

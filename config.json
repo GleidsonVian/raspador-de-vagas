@@ -252,7 +252,9 @@
       "max_descricoes_por_execucao": 8,
       "pausa_base_horas": 3,
       "modo": "navegador",
-      "espera_verificacao_seg": 300
+      "espera_verificacao_seg": 300,
+      "max_termos": 5,
+      "termos_por_execucao": 1
     },
     "gupy": {
       "ativa": true,
@@ -264,18 +266,39 @@
       ],
       "termos": [
         "rpa",
+        "rpa developer",
         "desenvolvedor rpa",
+        "analista rpa",
+        "rpa python",
+        "desenvolvedor python rpa",
         "analista de automacao",
+        "desenvolvedor de automacao",
+        "engenheiro de automacao",
+        "automacao de processos",
         "automacao python",
+        "analista de automacao python",
+        "especialista em automacao",
+        "hiperautomacao",
+        "uipath",
+        "power automate",
+        "automation anywhere",
+        "blue prism",
         "n8n",
-        "uipath"
+        "selenium",
+        "web scraping",
+        "analista de integracao",
+        "desenvolvedor de integracoes",
+        "automation engineer",
+        "automation developer",
+        "python selenium",
+        "n8n automacao"
       ]
     },
     "programathor": {
       "ativa": true,
       "pausa_busca_seg": [
-        5.0,
-        10.0
+        8.0,
+        15.0
       ],
       "pausa_descricao_seg": [
         4.0,
@@ -288,7 +311,8 @@
         "python",
         "robotframework",
         "autoit"
-      ]
+      ],
+      "pausa_base_horas": 0.5
     }
   },
   "lacunas": {
@@ -340,5 +364,9 @@
     "pct_minimo": 30,
     "penalidade": 8
   },
-  "lacunas_ignoradas": []
+  "lacunas_ignoradas": [],
+  "fator_fracas": {
+    "power automate": 0.25
+  },
+  "aviso_atraso_horas": 30
 }

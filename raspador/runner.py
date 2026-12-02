@@ -13,9 +13,9 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, date
 
-from . import backup, banco, config, dedup, trava
+from . import backup, banco, config, dedup, logs, trava
 from .fontes import FONTES, Bloqueio
 from .pontuacao import explicar, pontuar, extrair_metadados
 from .trava import JaRodando
@@ -31,6 +31,7 @@ _EST = threading.Lock()  # protege o ESTADO contra as faixas paralelas
 def _log(msg: str, eco: bool = True):
     linha = f"{datetime.now():%H:%M:%S} {msg}"
     ESTADO["log"].append(linha)
+    logs.escrever(linha)
     if eco:
         print(linha, flush=True)
 
@@ -54,7 +55,15 @@ def _atividade(nome: str, rotulo: str = "", termo: str | None = None, fim: bool 
 
 
 def termos_da_fonte(cfg: dict, nome: str) -> list[str]:
-    return cfg["fontes"].get(nome, {}).get("termos") or cfg["termos_busca"]
+    fc = cfg["fontes"].get(nome, {})
+    lista = fc.get("termos") or cfg["termos_busca"]
+    teto = fc.get("max_termos")   # protege fontes que bloqueiam por volume (LinkedIn): so os primeiros termos entram
+    lista = lista[:teto] if isinstance(teto, int) and teto > 0 else lista
+    por_exec = fc.get("termos_por_execucao")   # rodizio: so N termos por execucao, avancando a cada dia
+    if isinstance(por_exec, int) and 0 < por_exec < len(lista):
+        ini = (date.today().toordinal() * por_exec) % len(lista)
+        lista = [lista[(ini + i) % len(lista)] for i in range(por_exec)]
+    return lista
 
 
 def _avaliar(cfg: dict, v: dict) -> bool:
@@ -234,6 +243,13 @@ def _rodar_faixa(nomes, cfg, termos, dias, manter_aberto, chaves, trava_chaves) 
 def _executar(fontes, termos, dias, manter_aberto) -> list[dict]:
     backup.garantir_backup_diario(_log)  # antes de gravar qualquer coisa
     cfg = config.carregar()
+    _con0 = banco.conectar()
+    try:
+        n = banco.encerrar_orfas(_con0)   # estamos com a trava: qualquer 'em andamento' e resto de uma execucao morta
+    finally:
+        _con0.close()
+    if n:
+        _log(f"{n} execucao(oes) anterior(es) tinha(m) sido interrompida(s); marcada(s) como tal")
     fontes = fontes or [n for n, c in cfg["fontes"].items() if c.get("ativa", True)]
     dias = dias if dias is not None else cfg["apenas_ultimos_dias"]
     cfg["apenas_ultimos_dias"] = dias
