@@ -76,8 +76,9 @@ Termos por plataforma, pontuação mínima, habilidades, lacunas, fontes ligadas
   - **Gupy Portal**: Integração direta com a API REST pública (`portal.gupy.io`), ultra veloz.
   - **Programathor**: vagas remotas por **tecnologia** (`/jobs-python`, `/jobs-selenium`...). O site não tem busca por texto, então os termos desta fonte são nomes de tecnologia. Lê o contrato (PJ/CLT) do texto visível do card; o site não informa a data da vaga.
 - 🛡️ **Resiliência Anti-Bloqueio (HTTP 429)**:
-  - Pausas longas e aleatórias entre as requisições, limite de descrições por execução e **parada imediata no primeiro HTTP 429** (sem retry e sem imitar cabeçalhos de navegador: insistir logo depois de um 429 só prolonga o bloqueio).
-  - Pausa inteligente com **backoff exponencial** (3h, 6h, 12h, 24h) e botão **"Retomar agora"** no painel quando a restrição expirar.
+  - Pausas longas e aleatórias entre as requisições, limite de descrições por execução e **parada no HTTP 429**, sem imitar cabeçalhos de navegador. Só o **Programathor**, cujo 429 se mostrou passageiro, espera 10 min (ou o `Retry-After`) e tenta **uma única vez** por execução (`espera_429_seg`; `0` desliga). Nas demais fontes não há retry: insistir logo depois de um 429 só prolonga o bloqueio.
+  - **LinkedIn em rodízio:** o site bloqueia por volume (a 1ª busca passa, a 2ª leva 429), então só `termos_por_execucao` termos rodam por vez, avançando a cada dia, e `max_termos` limita a lista.
+  - Pausa inteligente com **backoff exponencial** (3h, 6h, 12h, 24h; por fonte, `pausa_base_horas`) e botão **"Retomar agora"** no painel quando a restrição expirar.
 - 💰 **Extração Automática de Metadados**:
   - Identificação precisa de modelo de contratação: **PJ**, **CLT**, **CLT / PJ** ou **Cooperado**.
   - Detecção e extração de faixas salariais em reais (`💰 R$ 5.000 a R$ 8.000`).
@@ -90,6 +91,8 @@ Termos por plataforma, pontuação mínima, habilidades, lacunas, fontes ligadas
 - 🎯 **Algoritmo de Match Contextual (NLP Leve)**:
   - Divide a descrição em seções: *Requisitos* pesam 100%, *Diferenciais* pesam 30%, e *Benefícios/Sobre a Empresa* não contam.
   - Calcula cobertura de habilidades, penaliza lacunas e ajusta pontuação conforme a senioridade no título.
+  - **Sinônimos contam uma vez só** ("REST" e "APIs REST", postgres/postgresql...), e o painel mostra a **aderência técnica** separada do ajuste de nível (uma vaga Júnior pode ter ótima aderência técnica e nota geral menor).
+  - **Penalidade própria por ferramenta:** `fator_fracas` reduz o desconto de uma ferramenta específica (ex.: `{"power automate": 0.25}` cobra só 1/4 da penalidade padrão) sem mudar UiPath, Automation Anywhere ou Blue Prism.
   - **Pouca evidência não vira 100%**: a cobertura é suavizada (`cobertura_prior` no `config.json`) e um título que só diz "automação" só conta como foco se a descrição mostrar sinal de RPA/automação técnica (rpa, uipath, n8n, selenium...). Sem isso, vira um título comum.
 - 📋 **Checklist por vaga** (botão *Checklist* em cada vaga), sem IA:
   - Cruza a vaga com o seu perfil e mostra o que você **tem e ela exige**, o que **falta** (separando *obrigatório* de *diferencial*; o que está em benefícios não conta), quantos requisitos técnicos você cobre e se o **nível** do título é compatível com o seu (`meu_nivel` no `config.json`).
@@ -110,6 +113,10 @@ Termos por plataforma, pontuação mínima, habilidades, lacunas, fontes ligadas
 - 💾 **Backup Automático do Banco**:
   - Uma cópia por dia em `backups/` (ao abrir o painel e antes de cada busca ou "Reavaliar"), guardando as 7 mais recentes (`backup.manter` no `config.json`).
   - Usa a API de backup do SQLite (consistente mesmo com uma busca gravando) e confere a cópia (integridade e contagem de vagas) antes de guardá-la. Botão **"Fazer backup agora"** em *Configurações*. Para restaurar, feche o painel e copie o arquivo por cima de `vagas.db`.
+- 🩺 **Robustez Operacional**:
+  - **Execuções interrompidas** (PC desligado, janela fechada) deixavam a busca "em andamento" para sempre: ao abrir o painel ou iniciar a próxima busca elas são encerradas e marcadas como *interrompida*.
+  - **Aviso de busca atrasada:** se nenhuma busca começou nas últimas 30 h (`aviso_atraso_horas`), o painel mostra um banner com o botão **Rodar agora**.
+  - **Logs em arquivo** (`logs/raspador.log`, UTF-8, rotação a cada 1 MB, 5 anteriores), com a aba **Logs** no painel. Fora do git; os testes nunca escrevem nele.
 - 🔒 **Segurança Local & Trava Entre Processos**:
   - Painel isolado estritamente em `127.0.0.1` com proteção contra DNS Rebinding e CSRF.
   - Trava entre processos (arquivo `raspador.lock` + checagem de processo vivo no Windows) impedindo que o painel, o terminal ou o agendador colidam entre si.
@@ -180,7 +187,9 @@ $$\text{Match} = 0.55 \times \text{Cobertura de Habilidades} + 0.45 \times \text
 
 - **Cobertura**: Porcentagem das tecnologias exigidas pela vaga que constam no seu dicionário `meu_perfil` em `config.json`.
 - **Título**: Pontua alto para cargos diretos de RPA (*UiPath, n8n, Selenium, Automação*), moderado para Python/Scraping, e baixo para termos genéricos.
+- **Sinônimos**: tecnologias equivalentes na mesma vaga (REST / APIs REST) valem uma vez só, pelo maior peso.
 - **Penalidades & Lacunas**: Desconta pontos configuráveis se a vaga exigir ferramentas listadas nas suas `lacunas` (ex: plataformas proprietárias indesejadas, certificações específicas).
+- **Nível**: o ajuste de senioridade (ex.: −8 para "Júnior" em quem é Pleno) fica separado: o painel mostra também a **aderência técnica**, que é a mesma conta sem esse ajuste.
 - **Filtros de Bloqueio**: Vagas de QA/Testes ou que indiquem modelo presencial/híbrido são descartadas automaticamente.
 
 ---
@@ -198,6 +207,7 @@ raspador-de-vagas/
 ├── .github/workflows/       # CI: roda os testes a cada push (tests.yml)
 ├── tests/                   # Testes de regressão offline (unittest)
 ├── backups/                 # (gerada) cópias diárias do vagas.db; fora do git
+├── logs/                    # (gerada) raspador.log com rotação; fora do git
 ├── docs/                    # Capturas de tela usadas neste README (painel_*.png)
 └── raspador/
     ├── __main__.py          # Ponto de entrada (python -m raspador)
@@ -214,6 +224,7 @@ raspador-de-vagas/
     ├── navegador.py         # Edge real via CDP (perfil próprio), compartilhado por Glassdoor e LinkedIn
     ├── simulador.py         # "E se eu aprendesse X?": recalcula o match com o perfil alterado
     ├── sugestoes.py         # Sugestões de lacunas pelos descartes e descontos contradizidos
+    ├── logs.py              # Log em arquivo UTF-8 com rotação (aba Logs do painel)
     ├── trava.py             # Trava entre processos (arquivo raspador.lock + checagem de processo vivo no Windows)
     ├── fontes/              # Módulos independentes de scraping
     │   ├── glassdoor.py
@@ -234,7 +245,7 @@ Testes de regressão offline (sem acessar nenhum site; usam banco temporário):
 python -m unittest discover -s tests -v
 ```
 
-Cobrem o verificador de vagas (frase no rodapé não conta, respeita pausa e 429), a deduplicação, a extração de contrato, o `reavaliar`, o cálculo de match com pouca evidência, as estatísticas e as lacunas do mercado, o backup (cópia válida, rodízio, nunca na pasta de outro banco), o LinkedIn/Programathor (429 sem retry), o LinkedIn em modo navegador (com uma página falsa: login exigido, verificação resolvida ou não, descrição) o simulador e as sugestões de lacunas, as faixas em paralelo (com uma **prova por barreira**: as fontes esperam umas pelas outras, e a contraprova com o paralelismo desligado tem que quebrar) e a ausência de `onclick` inline com dados de terceiros na tela. **Os testes nunca abrem o navegador real** (uma trava derruba qualquer teste que tente) e **nunca escrevem no seu `config.json`** (o módulo de testes confere que o arquivo ficou idêntico).
+Cobrem o verificador de vagas (frase no rodapé não conta, respeita pausa e 429), a deduplicação, a extração de contrato, o `reavaliar`, o cálculo de match com pouca evidência, as estatísticas e as lacunas do mercado, o backup (cópia válida, rodízio, nunca na pasta de outro banco), o LinkedIn/Programathor (429: LinkedIn para na hora; Programathor espera e tenta só uma vez), o LinkedIn em modo navegador (com uma página falsa: login exigido, verificação resolvida ou não, descrição) o simulador e as sugestões de lacunas, as faixas em paralelo (com uma **prova por barreira**: as fontes esperam umas pelas outras, e a contraprova com o paralelismo desligado tem que quebrar) a ausência de `onclick` inline com dados de terceiros na tela, o rodízio de termos, os sinônimos e a nota técnica, as execuções interrompidas, o aviso de busca atrasada, o log com rotação e a **sintaxe do JavaScript do painel** (`node --check`, pulado se o Node não estiver instalado). **Os testes nunca abrem o navegador real** (uma trava derruba qualquer teste que tente) e **nunca escrevem no seu `config.json`** (o módulo de testes confere que o arquivo ficou idêntico).
 
 **Integração contínua:** o workflow `.github/workflows/tests.yml` roda a mesma suíte a cada push na `main` e em pull requests, em Windows, com Python 3.10 e 3.13. Os testes não acessam sites nem dependem do seu `vagas.db`.
 

@@ -233,7 +233,7 @@
       "max_paginas": 3
     },
     "linkedin": {
-      "ativa": true,
+      "ativa": false,
       "max_paginas": 1,
       "termos": [
         "rpa",

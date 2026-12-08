@@ -68,7 +68,8 @@ class Glassdoor:
     def __init__(self, cfg: dict, log, parar, manter_aberto: bool = False):
         self.cfg, self.log, self.parar, self.manter = cfg, log, parar, manter_aberto
         self.max_paginas = cfg["fontes"]["glassdoor"].get("max_paginas", 3)
-        self.avisos: list[str] = []  # sinais de layout mudado, lidos pelo runner
+        self.buscas = 0
+        self.sem_parser: list[str] = []  # termos cuja pagina tinha cards mas o parser leu 0 vagas
 
     # --- ciclo de vida -------------------------------------------------
     def __enter__(self):
@@ -132,14 +133,24 @@ class Glassdoor:
                               "link": a.first.get_attribute("href") if a.count() else ""})
         return extra
 
+    @property
+    def avisos(self) -> list[str]:
+        """Sinal de layout mudado (lido pelo runner). Uma pagina isolada sem vagas de verdade (ex.: so patrocinadas) nao
+        e sinal: so avisa quando mais de 30% das buscas tem cards que o parser nao entendeu."""
+        if self.buscas and len(self.sem_parser) / self.buscas > 0.3:
+            return [f"o parser leu 0 vagas em {len(self.sem_parser)} de {self.buscas} buscas que tinham cards (layout do Glassdoor mudou?)"]
+        return []
+
     # --- API da fonte ----------------------------------------------------
     def buscar(self, termo: str) -> list[dict]:
+        self.buscas += 1
         self._abrir(url_busca(termo))
         jobs = extrair_jobs(self.page.content())
         if not jobs:
             n_dom = self.page.locator("li[data-jobid]").count()
             if n_dom:
-                self.avisos.append(f"o parser leu 0 vagas, mas a pagina tem {n_dom} cards (layout do Glassdoor mudou?)")
+                self.sem_parser.append(termo)
+                self.log(f"  [Glassdoor] '{termo}': o parser leu 0 vagas, mas a pagina tem {n_dom} cards")
         try:
             jobs += self._mais_vagas({j["id"] for j in jobs})
         except Exception as e:

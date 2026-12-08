@@ -112,3 +112,21 @@ class TestSintaxeDoPainel(unittest.TestCase):
             js.write_text(re.findall(r"<script>(.*?)</script>", html, re.S)[-1], encoding="utf-8")
             r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr[:400])
+
+
+class TestAlertasDeFonte(unittest.TestCase):
+    def test_glassdoor_uma_pagina_sem_parser_nao_alarma_mas_muitas_sim(self):
+        from raspador.fontes.glassdoor import Glassdoor
+        g = Glassdoor.__new__(Glassdoor)
+        g.buscas, g.sem_parser = 27, ["uma"]
+        self.assertEqual(g.avisos, [])                       # 1 de 27: pagina isolada
+        g.sem_parser = [str(i) for i in range(12)]
+        self.assertIn("12 de 27", g.avisos[0])               # 12 de 27: layout provavelmente mudou
+        g.buscas, g.sem_parser = 0, []
+        self.assertEqual(g.avisos, [])
+
+    def test_gupy_nao_alerta_por_buscas_vazias_mas_alerta_se_nada_foi_lido(self):
+        from raspador.fontes.gupy import Gupy
+        self.assertFalse(Gupy.ALERTAR_BUSCAS_VAZIAS)
+        self.assertIsNone(runner._alertas(list("x" * 27), 24, 0, 0, 0, []))                 # como o runner chama (vazias=0)
+        self.assertIn("nenhuma vaga lida", runner._alertas(list("x" * 27), 0, 0, 0, 0, []))

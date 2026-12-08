@@ -33,6 +33,8 @@ def _idade_dias(dt_str: str | None) -> int | None:
 
 
 class Gupy:
+    # varios dos 27 termos nao tem vaga remota no Gupy: busca vazia e normal. Sem nenhuma vaga lida, o alerta continua.
+    ALERTAR_BUSCAS_VAZIAS = False
     NOME = "gupy"
     ROTULO = "Gupy"
 
