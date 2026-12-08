@@ -8,12 +8,14 @@ from .glassdoor import Glassdoor
 from .gupy import Gupy
 from .linkedin import LinkedIn
 from .programathor import Programathor
+from .trampos import Trampos
 
 FONTES = {
     Glassdoor.NOME: Glassdoor,
     LinkedIn.NOME: LinkedIn,
     Gupy.NOME: Gupy,
     Programathor.NOME: Programathor,
+    Trampos.NOME: Trampos,
 }
 
 

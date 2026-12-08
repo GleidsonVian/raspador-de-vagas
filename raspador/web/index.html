@@ -9,14 +9,14 @@
 :root{
   --bg:#f5f6f8; --card:#fff; --txt:#1a2230; --mut:#667085; --bd:#e2e5ea; --pri:#1a5fb4; --pri-t:#fff;
   --ok:#157f4b; --okb:#e4f5ec; --mid:#9a6700; --midb:#fff3d6; --low:#667085; --lowb:#eef0f3; --bad:#b42318; --badb:#fde8e6;
-  --f-glassdoor:#7e3af2; --f-linkedin:#0a66c2; --f-gupy:#00a868; --f-programathor:#e65100; /* cor de cada fonte */
+  --f-glassdoor:#7e3af2; --f-linkedin:#0a66c2; --f-gupy:#00a868; --f-programathor:#e65100; --f-trampos:#d81b60; /* cor de cada fonte */
 }
 @media (prefers-color-scheme:dark){:root:not([data-tema="claro"]){
   --bg:#12161d; --card:#1b212b; --txt:#e8ecf2; --mut:#98a2b3; --bd:#2b3340; --pri:#5b9cf0; --pri-t:#0b1220;
-  --ok:#5fd09a; --okb:#16352a; --mid:#f2c14e; --midb:#3a2f12; --low:#98a2b3; --lowb:#252c38; --bad:#ff8a80; --badb:#3d1a18; --f-glassdoor:#b794f6; --f-linkedin:#6aa9f0; --f-gupy:#2ee59d; --f-programathor:#ff9800;}}
+  --ok:#5fd09a; --okb:#16352a; --mid:#f2c14e; --midb:#3a2f12; --low:#98a2b3; --lowb:#252c38; --bad:#ff8a80; --badb:#3d1a18; --f-glassdoor:#b794f6; --f-linkedin:#6aa9f0; --f-gupy:#2ee59d; --f-programathor:#ff9800; --f-trampos:#f48fb1;}}
 :root[data-tema="escuro"]{
   --bg:#12161d; --card:#1b212b; --txt:#e8ecf2; --mut:#98a2b3; --bd:#2b3340; --pri:#5b9cf0; --pri-t:#0b1220;
-  --ok:#5fd09a; --okb:#16352a; --mid:#f2c14e; --midb:#3a2f12; --low:#98a2b3; --lowb:#252c38; --bad:#ff8a80; --badb:#3d1a18; --f-glassdoor:#b794f6; --f-linkedin:#6aa9f0; --f-gupy:#2ee59d; --f-programathor:#ff9800;}
+  --ok:#5fd09a; --okb:#16352a; --mid:#f2c14e; --midb:#3a2f12; --low:#98a2b3; --lowb:#252c38; --bad:#ff8a80; --badb:#3d1a18; --f-glassdoor:#b794f6; --f-linkedin:#6aa9f0; --f-gupy:#2ee59d; --f-programathor:#ff9800; --f-trampos:#f48fb1;}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
@@ -61,7 +61,7 @@ td.titulo small{display:block;color:var(--mut)}
 .hl-lacuna{background:rgba(255,90,90,.25);color:inherit;padding:1px 5px;border-radius:4px;font-weight:650;text-decoration:underline wavy rgba(255,80,80,.6)}
 .hl-sec{background:rgba(255,200,50,.25);color:inherit;padding:2px 6px;border-radius:4px;font-weight:700}
 /* cor por fonte: etiqueta, faixa lateral da linha e chip de saude */
-.f-glassdoor{--fc:var(--f-glassdoor)}.f-linkedin{--fc:var(--f-linkedin)}.f-gupy{--fc:var(--f-gupy)}.f-programathor{--fc:var(--f-programathor)}
+.f-glassdoor{--fc:var(--f-glassdoor)}.f-linkedin{--fc:var(--f-linkedin)}.f-gupy{--fc:var(--f-gupy)}.f-programathor{--fc:var(--f-programathor)}.f-trampos{--fc:var(--f-trampos)}
 .fonte{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;color:var(--fc,var(--mut));
   background:color-mix(in srgb,var(--fc,var(--mut)) 16%,transparent);border:1px solid color-mix(in srgb,var(--fc,var(--mut)) 40%,transparent)}
 tr.vaga td:first-child{box-shadow:inset 4px 0 0 var(--fc,transparent)}

@@ -7,7 +7,7 @@
 [![Status](https://img.shields.io/badge/Status-Ativo-success.svg)](#)
 [![Testes](https://github.com/GleidsonVian/raspador-de-vagas/actions/workflows/tests.yml/badge.svg)](https://github.com/GleidsonVian/raspador-de-vagas/actions/workflows/tests.yml)
 
-Sistema autônomo de busca, filtragem e curadoria de vagas **100% remotas** em múltiplas plataformas de emprego (**Glassdoor, LinkedIn, Gupy e Programathor**). 
+Sistema autônomo de busca, filtragem e curadoria de vagas **100% remotas** em múltiplas plataformas de emprego (**Glassdoor, Gupy, Programathor e Trampos**; o LinkedIn está desativado por bloqueio e pode vir por alerta de e-mail). 
 
 O raspador calcula a **aderência exata (% de Match)** de cada oportunidade ao seu perfil técnico (pesos por tecnologias, penalidades por lacunas e leitura contextual por seções), identifica salários e tipo de contratação (PJ/CLT), detecta vagas duplicadas e expiradas, e centraliza tudo em um **painel web local interativo e em tempo real**.
 
@@ -74,6 +74,7 @@ Termos por plataforma, pontuação mínima, habilidades, lacunas, fontes ligadas
   - **Glassdoor**: Coleta via CDP conectando-se ao Microsoft Edge já instalado.
   - **LinkedIn**: busca pública pelo **navegador real (Edge)**, sem login e **sem usar a sua conta**. O LinkedIn fica atrás do Cloudflare, que serve um desafio anti-robô a clientes HTTP simples (o `requests` leva 429 com JavaScript ofuscado, mesmo sem volume); num navegador de verdade a página abre normalmente. Se aparecer uma verificação, você a resolve na janela e o raspador espera; se o LinkedIn pedir login, a fonte é abandonada (o modal "Entre para ver mais vagas" é ignorado, nunca clicado). O modo antigo continua disponível em `fontes.linkedin.modo: "http"`.
   - **Gupy Portal**: Integração direta com a API REST pública (`portal.gupy.io`), ultra veloz.
+  - **Trampos**: API JSON pública do trampos.co. O site é focado em marketing e mídia (só ~10 de ~150 vagas são de tecnologia), então a fonte é pequena de propósito: lê a listagem, fica com as categorias `ti`, `dados` e `projetos`, descarta as híbridas e abre o detalhe de cada uma para confirmar que é **remota** e pegar descrição, regime e salário. Sem retry em 429.
   - **Programathor**: vagas remotas por **tecnologia** (`/jobs-python`, `/jobs-selenium`...). O site não tem busca por texto, então os termos desta fonte são nomes de tecnologia. Lê o contrato (PJ/CLT) do texto visível do card; o site não informa a data da vaga.
 - 🛡️ **Resiliência Anti-Bloqueio (HTTP 429)**:
   - Pausas longas e aleatórias entre as requisições, limite de descrições por execução e **parada no HTTP 429**, sem imitar cabeçalhos de navegador. Só o **Programathor**, cujo 429 se mostrou passageiro, espera 10 min (ou o `Retry-After`) e tenta **uma única vez** por execução (`espera_429_seg`; `0` desliga). Nas demais fontes não há retry: insistir logo depois de um 429 só prolonga o bloqueio.
@@ -230,7 +231,8 @@ raspador-de-vagas/
     │   ├── glassdoor.py
     │   ├── linkedin.py
     │   ├── gupy.py
-    │   └── programathor.py
+    │   ├── programathor.py
+    │   └── trampos.py
     └── web/
         └── index.html       # Interface Single Page Application (HTML/CSS/JS)
 ```

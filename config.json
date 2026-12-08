@@ -313,6 +313,23 @@
         "autoit"
       ],
       "pausa_base_horas": 0.5
+    },
+    "trampos": {
+      "ativa": true,
+      "termos": [
+        "todas"
+      ],
+      "categorias": [
+        "ti",
+        "dados",
+        "projetos"
+      ],
+      "max_paginas": 15,
+      "pausa_busca_seg": [
+        1.5,
+        3.0
+      ],
+      "pausa_base_horas": 3
     }
   },
   "lacunas": {
