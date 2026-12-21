@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import analytics, backup, banco, checklist, config, dedup, logs, runner, simulador, sugestoes, trava, verificador
+from . import analytics, backup, banco, checklist, config, dedup, ia, logs, runner, simulador, sugestoes, trava, verificador
 from .fontes import FONTES
 
 PORTA = int(os.environ.get("RASPADOR_PORTA", 8765))
@@ -93,6 +93,51 @@ def descricao(vid: str):
     except ValueError:
         motivo = None
     return {"descricao": r["descricao"] or "", "motivo": motivo}
+
+
+def _json_ou_none(txt):
+    try:
+        return json.loads(txt) if txt else None
+    except ValueError:
+        return None
+
+
+@app.get("/api/ia")
+def estado_ia():
+    """Diz se a IA esta configurada (nunca devolve a chave)."""
+    cfg = config.carregar()
+    return {"ativa": ia.disponivel(cfg), "modelo": ia.modelo_de(cfg), "provedor": ia.provedor(cfg)}
+
+
+@app.get("/api/vagas/{vid:path}/analise-ia")
+def ler_analise_ia(vid: str):
+    con = banco.conectar()
+    try:
+        r = con.execute("SELECT analise_ia FROM vagas WHERE id=?", (vid,)).fetchone()
+    finally:
+        con.close()
+    if not r:
+        raise HTTPException(404, "vaga nao encontrada")
+    return {"analise": _json_ou_none(r["analise_ia"])}
+
+
+@app.post("/api/vagas/{vid:path}/analise-ia")
+def rodar_analise_ia(vid: str):
+    """Chama a IA UMA vez para esta vaga (so quando o usuario clica) e guarda o resultado."""
+    con = banco.conectar()
+    try:
+        r = con.execute("SELECT titulo,empresa,local,contrato,salario,descricao FROM vagas WHERE id=?", (vid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "vaga nao encontrada")
+        try:
+            res = ia.analisar(config.carregar(), dict(r))
+        except ia.ErroIA as e:
+            raise HTTPException(400, str(e))
+        con.execute("UPDATE vagas SET analise_ia=? WHERE id=?", (json.dumps(res, ensure_ascii=False), vid))
+        con.commit()
+    finally:
+        con.close()
+    return {"analise": res}
 
 
 @app.get("/api/vagas/{vid:path}/checklist")

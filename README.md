@@ -118,6 +118,12 @@ Termos por plataforma, pontuação mínima, habilidades, lacunas, fontes ligadas
   - **Execuções interrompidas** (PC desligado, janela fechada) deixavam a busca "em andamento" para sempre: ao abrir o painel ou iniciar a próxima busca elas são encerradas e marcadas como *interrompida*.
   - **Aviso de busca atrasada:** se nenhuma busca começou nas últimas 30 h (`aviso_atraso_horas`), o painel mostra um banner com o botão **Rodar agora**.
   - **Logs em arquivo** (`logs/raspador.log`, UTF-8, rotação a cada 1 MB, 5 anteriores), com a aba **Logs** no painel. Fora do git; os testes nunca escrevem nele.
+- 🤖 **Análise por IA (opcional, só quando você clica)**: o botão **🤖 IA** em cada vaga faz UMA chamada a uma IA e mostra decisão (aplicar/revisar/descartar), resumo, alertas (presencial escondido, nível, contrato), pontos fortes, lacunas e o que destacar. O resultado fica salvo no banco: reabrir não gasta de novo.
+  - **A busca diária nunca chama a IA** (há teste para isso). Sem chave configurada o botão só explica como configurar.
+  - **Provedor (`ia.provedor` no `config.json`):** `gemini` (padrão, tem plano **gratuito** no [Google AI Studio](https://aistudio.google.com)) ou `anthropic` (Claude, pago). O modelo é `ia.modelo` (padrão `gemini-2.5-flash`; mude se o provedor trocar o nome).
+  - **Chave:** crie `chave_ia.txt` na pasta do projeto com a chave numa linha só (ou use a variável `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`). O arquivo é ignorado pelo git. A chave vai num cabeçalho HTTP, nunca na URL.
+  - **Privacidade:** vão só título, empresa, local, contrato e descrição da vaga, mais a lista de tecnologias do `meu_perfil`. Currículo, nome, cidade e e-mail **não** são enviados. Nos planos gratuitos o provedor pode usar o conteúdo enviado para melhorar os produtos dele. O texto da vaga é tratado como dado (nunca como instrução) e a resposta é validada e exibida só com `textContent`.
+  - Se o provedor responder "sobrecarregado" (503), o app tenta uma vez de novo sozinho.
 - 🔒 **Segurança Local & Trava Entre Processos**:
   - Painel isolado estritamente em `127.0.0.1` com proteção contra DNS Rebinding e CSRF.
   - Trava entre processos (arquivo `raspador.lock` + checagem de processo vivo no Windows) impedindo que o painel, o terminal ou o agendador colidam entre si.
@@ -201,6 +207,7 @@ $$\text{Match} = 0.55 \times \text{Cobertura de Habilidades} + 0.45 \times \text
 raspador-de-vagas/
 ├── cacador.py               # CLI para automação e execuções agendadas
 ├── config.json              # Regras de pontuação, habilidades e termos
+├── chave_ia.txt             # (você cria; NÃO vai ao git) chave da API (Gemini/Claude) para o botão 🤖 IA
 ├── requirements.txt         # Dependências Python
 ├── iniciar_painel.bat       # Atalho para inicialização rápida do painel
 ├── executar_busca.bat       # Script para agendamento diário
@@ -247,7 +254,7 @@ Testes de regressão offline (sem acessar nenhum site; usam banco temporário):
 python -m unittest discover -s tests -v
 ```
 
-Cobrem o verificador de vagas (frase no rodapé não conta, respeita pausa e 429), a deduplicação, a extração de contrato, o `reavaliar`, o cálculo de match com pouca evidência, as estatísticas e as lacunas do mercado, o backup (cópia válida, rodízio, nunca na pasta de outro banco), o LinkedIn/Programathor (429: LinkedIn para na hora; Programathor espera e tenta só uma vez), o LinkedIn em modo navegador (com uma página falsa: login exigido, verificação resolvida ou não, descrição) o simulador e as sugestões de lacunas, as faixas em paralelo (com uma **prova por barreira**: as fontes esperam umas pelas outras, e a contraprova com o paralelismo desligado tem que quebrar) a ausência de `onclick` inline com dados de terceiros na tela, o rodízio de termos, os sinônimos e a nota técnica, as execuções interrompidas, o aviso de busca atrasada, o log com rotação e a **sintaxe do JavaScript do painel** (`node --check`, pulado se o Node não estiver instalado). **Os testes nunca abrem o navegador real** (uma trava derruba qualquer teste que tente) e **nunca escrevem no seu `config.json`** (o módulo de testes confere que o arquivo ficou idêntico).
+Cobrem o verificador de vagas (frase no rodapé não conta, respeita pausa e 429), a deduplicação, a extração de contrato, o `reavaliar`, o cálculo de match com pouca evidência, as estatísticas e as lacunas do mercado, o backup (cópia válida, rodízio, nunca na pasta de outro banco), o LinkedIn/Programathor (429: LinkedIn para na hora; Programathor espera e tenta só uma vez), o LinkedIn em modo navegador (com uma página falsa: login exigido, verificação resolvida ou não, descrição) o simulador e as sugestões de lacunas, as faixas em paralelo (com uma **prova por barreira**: as fontes esperam umas pelas outras, e a contraprova com o paralelismo desligado tem que quebrar) a ausência de `onclick` inline com dados de terceiros na tela, o rodízio de termos, os sinônimos e a nota técnica, as execuções interrompidas, o aviso de busca atrasada, o log com rotação e a análise por IA (API falsa; chave nunca vaza; a busca nunca a chama) e a **sintaxe do JavaScript do painel** (`node --check`, pulado se o Node não estiver instalado). **Os testes nunca abrem o navegador real** (uma trava derruba qualquer teste que tente) e **nunca escrevem no seu `config.json`** (o módulo de testes confere que o arquivo ficou idêntico).
 
 **Integração contínua:** o workflow `.github/workflows/tests.yml` roda a mesma suíte a cada push na `main` e em pull requests, em Windows, com Python 3.10 e 3.13. Os testes não acessam sites nem dependem do seu `vagas.db`.
 

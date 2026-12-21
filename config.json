@@ -385,5 +385,11 @@
   "fator_fracas": {
     "power automate": 0.25
   },
-  "aviso_atraso_horas": 30
+  "aviso_atraso_horas": 30,
+  "ia": {
+    "provedor": "gemini",
+    "modelo": "gemini-2.5-flash",
+    "max_tokens": 2048,
+    "timeout_seg": 60
+  }
 }

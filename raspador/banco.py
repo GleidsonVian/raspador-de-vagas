@@ -18,6 +18,7 @@ COLUNAS_VAGAS = {
     "encerrada": "INTEGER DEFAULT 0",
     "tipo_raw": "TEXT DEFAULT ''",         # tipo de contrato como veio da fonte (ex.: vacancy_type_legal_entity, PJ)
     "verificada_em": "TEXT",               # ultima checagem de vaga encerrada (rodizio do verificador)
+    "analise_ia": "TEXT",                  # JSON da analise pontual feita pela IA (botao "IA"; ver raspador/ia.py)
 }
 COLUNAS_EXEC = {"alerta": "TEXT", "desc_vazias": "INTEGER DEFAULT 0"}
 

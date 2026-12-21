@@ -122,7 +122,10 @@ dialog .op p{margin:4px 0 8px;color:var(--mut);font-size:13px}
 .bar-sub{display:block;margin:-3px 0 9px;color:var(--mut);font-size:11px}
 .backups{margin-top:22px;padding-top:14px;border-top:1px solid var(--bd)}
 .backups h3{margin:0 0 4px;font-size:14px}.backups p{margin:0 0 8px;color:var(--mut);font-size:12px}
-tr.check td{background:var(--bg)}
+tr.check td,tr.iaa td{background:var(--bg)}
+.iabox{white-space:normal}.iabox h4{margin:0 0 8px;font-size:14px}.iabox .lin{margin:4px 0;font-size:13px;color:var(--mut)}
+.iabox ul{margin:2px 0 8px 18px;padding:0;font-size:13px}.iabox .gt{font-weight:650;font-size:13px;margin-top:8px}
+.iabox button{margin-top:8px}
 .checklist{white-space:normal}.checklist h4{margin:0 0 8px;font-size:14px}
 .checklist .lin{margin:4px 0;color:var(--mut);font-size:13px}
 .checklist .grupo{margin:10px 0}.checklist .gt{font-weight:650;font-size:13px;margin-bottom:4px}
@@ -370,7 +373,7 @@ async function carregaVagas(){
       <td class="hide-m"><span class="tag ${x.easy?"sim":""}">${x.easy?"Sim":"Não"}</span></td>
       <td class="hide-m">${fmtData(x.capturada_em)}</td>
       <td><select class="st">${st}</select></td>
-      <td class="acoes"><button class="mini chk" title="O que você tem, o que falta e o que destacar">Checklist</button><button class="mini ver">Descrição</button>${x.excluida?'<button class="mini rest">Restaurar</button>':'<button class="mini perigo exc">Excluir</button>'}</td></tr>`}).join("")+"</tbody></table>";
+      <td class="acoes"><button class="mini ia" title="Análise pontual por IA (só roda quando você clica)">🤖 IA</button><button class="mini chk" title="O que você tem, o que falta e o que destacar">Checklist</button><button class="mini ver">Descrição</button>${x.excluida?'<button class="mini rest">Restaurar</button>':'<button class="mini perigo exc">Excluir</button>'}</td></tr>`}).join("")+"</tbody></table>";
 }
 $("#tabela").addEventListener("change",async e=>{
   if(!e.target.classList.contains("st"))return;
@@ -406,6 +409,12 @@ $("#tabela").addEventListener("click",async e=>{
       if(d.motivo)td.append(montaMotivo(d.motivo,tr.querySelector(".badge").textContent));
       td.append(montaDescricaoColorida(d.descricao, d.motivo));
       n.append(td);tr.after(n)}catch(err){toast(err.message)}
+  }else if(e.target.classList.contains("ia")){
+    const aberta=linhaAberta(tr,"iaa");
+    if(aberta){aberta.remove();return}
+    const n=document.createElement("tr");n.className="iaa";const td=document.createElement("td");td.colSpan=7;
+    n.append(td);tr.after(n);
+    carregaIA(td,id);
   }else if(e.target.classList.contains("chk")){
     const aberta=linhaAberta(tr,"check");
     if(aberta){aberta.remove();return}
@@ -475,6 +484,35 @@ function textoChecklist(c,titulo,empresa,match){
   if(f.link)L.push(f.link);
   return L.join("\n");
 }
+/* analise por IA: so roda ao clicar; textos (da IA e da vaga) entram so via textContent */
+async function carregaIA(td,id){
+  td.replaceChildren(el("div","iabox",el("div","lin","Carregando…").textContent));
+  let est,salva;
+  try{est=await api("/api/ia");salva=(await api(`/api/vagas/${encodeURIComponent(id)}/analise-ia`)).analise}
+  catch(err){td.replaceChildren(el("div","lin",err.message));return}
+  const roda=async()=>{
+    td.replaceChildren(el("div","iabox",el("div","lin","A IA está analisando… (alguns segundos)").textContent));
+    try{const r=await api(`/api/vagas/${encodeURIComponent(id)}/analise-ia`,"POST");salva=r.analise;desenhaIA(td,salva,roda)}
+    catch(err){toast(err.message);if(salva)desenhaIA(td,salva,roda);else td.replaceChildren(el("div","lin","⚠️ "+err.message))}};
+  if(salva){desenhaIA(td,salva,roda);return}
+  const box=el("div","iabox");box.append(el("h4",null,"🤖 Análise por IA"));
+  if(!est.ativa){
+    box.append(el("div","lin","A IA ainda não está configurada. Crie o arquivo chave_ia.txt (na pasta do projeto) com a sua chave da API (Google AI Studio/Gemini ou Anthropic), numa linha só, e recarregue. Detalhes no README."));
+  }else{
+    box.append(el("div","lin",`Uma chamada pontual (${est.provedor}: ${est.modelo}) enviando só o texto desta vaga e as tecnologias do seu perfil. Nenhum dado pessoal é enviado.`));
+    const bt=el("button","pri","Analisar esta vaga");bt.onclick=roda;box.append(bt)}
+  td.replaceChildren(box)}
+function desenhaIA(td,a,roda){
+  const box=el("div","iabox");
+  const rot={aplicar:"✅ Aplicar",revisar:"🟡 Revisar",descartar:"⛔ Descartar"}[a.decisao]||a.decisao;
+  box.append(el("h4",null,"🤖 Análise por IA — "+rot));
+  if(a.resumo)box.append(el("div","lin",a.resumo));
+  if(a.motivo)box.append(el("div","lin","Motivo: "+a.motivo));
+  const lista=(tit,itens)=>{if(!itens||!itens.length)return;box.append(el("div","gt",tit));const ul=document.createElement("ul");itens.forEach(i=>ul.append(el("li",null,i)));box.append(ul)};
+  lista("⚠️ Alertas",a.alertas);lista("👍 Pontos fortes",a.pontos_fortes);lista("➖ Lacunas",a.lacunas);lista("✍️ O que destacar",a.destacar);
+  box.append(el("div","lin",`Gerada em ${fmtData(a.em)} · ${a.modelo}. É uma opinião da IA: confira a vaga antes de decidir.`));
+  const bt=el("button","mini","Analisar de novo");bt.onclick=roda;box.append(bt);
+  td.replaceChildren(box)}
 /* checklist: montado so com textContent (titulos/descricoes vem de terceiros) */
 function montaChecklist(c,titulo,empresa,match){
   const box=el("div","checklist");box.append(el("h4",null,"📋 Checklist da candidatura"));

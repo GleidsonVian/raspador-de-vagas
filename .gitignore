@@ -6,6 +6,9 @@ perfil_edge/
 # destaques pessoais do curriculo, usados no checklist (use perfil_local.example.json como modelo)
 perfil_local.json
 
+# chave da API de IA (analise pontual): NUNCA versionar
+chave_ia.txt
+
 # banco de vagas coletadas
 *.db
 *.db-journal
